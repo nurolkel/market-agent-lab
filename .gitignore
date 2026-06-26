@@ -1,0 +1,31 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Test / tooling caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Virtual environments
+.venv
+
+# Generated output and cached data
+reports/
+data/
+
+# Local config / secrets (keep .env.example tracked)
+.env
+
+# Personal data — your holdings/watchlist (commit the *.example templates instead)
+portfolio.json
+watchlist.json
+
+# OS / editor cruft
+.DS_Store
+.idea/
+.vscode/

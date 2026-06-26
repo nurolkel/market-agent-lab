@@ -1,0 +1,54 @@
+# AGENTS.md
+
+Project context for AI agents working in this repo. Warp applies this file
+automatically; keep it short and high-signal.
+
+## What this project is
+A continuously-running **local** market-research agent. Each cycle:
+yfinance price history → technical metrics → screen Dow 30 + S&P 500 for
+pullback opportunities → rank top ETFs → ask a local **Ollama** model to write a
+quantitative report tagged with time horizons. Output is markdown in `reports/`
+(`latest.md` is always the newest).
+
+> Research/educational only — **not financial advice**. Never add order
+> execution or brokerage integration.
+
+## Commands
+- Run once: `RUN_ONCE=true uv run python main.py`
+- Run forever (every `SCAN_INTERVAL_HOURS`, Ctrl+C to stop): `uv run python main.py`
+- Tests (offline): `uv run pytest`
+- Add deps with uv: `uv add <pkg>` / `uv add --dev <pkg>` (keep `uv.lock` in sync).
+
+## Architecture (SOLID) — respect these boundaries
+Composition root is `main.py`; it constructs concretes and injects them. High-level
+code depends on the `Protocol`s in `src/interfaces.py`, never on concretes.
+New here? `READING_ORDER.md` has the recommended reading order and a dependency map.
+- `src/config.py` — `AppConfig`, env-driven (`AppConfig.from_env()` loads `.env`). Defaults live here.
+- `src/io_utils.py` — JSON load/dump + `normalize_tickers` (uppercases & de-dupes).
+- `src/market_data.py` — `YFinanceProvider`. **The only module allowed to do network I/O.**
+- `src/indicators.py` — pure functions on pandas Series. **No I/O, no side effects.**
+- `src/metrics.py` — `TickerMetrics` + `compute_metrics` (composes indicators).
+- `src/universe.py` — Dow 30, curated ETF list, cached S&P 500 (+ static fallback).
+- `src/screening.py` — `OpportunityScreener`, `ETFRanker` (pure DataFrame strategies).
+- `src/portfolio.py` — `PortfolioAnalyzer` (enrichment + P&L).
+- `src/prompt.py` — `PromptBuilder` + `SYSTEM_PROMPT`.
+- `src/local_ai.py` — `OllamaClient` (implements `LLMClient`).
+- `src/report.py` — `FileReportSink` (writes dated file + `latest.md`).
+- `src/agent.py` / `src/runner.py` — one cycle, and the run-once/loop scheduler.
+
+## Conventions
+- New indicators go in `indicators.py` as pure functions; surface them via `metrics.py`.
+- New screens/rankers are new strategy classes in `screening.py` (Open/Closed — don't edit existing ones).
+- Keep network strictly inside `market_data.py`; everything else takes data as arguments.
+- Tests must run **offline**: inject `FakeMarketDataProvider` / `FakeLLMClient` from `tests/helpers.py`. No real network or Ollama in tests.
+- The LLM is small (default `gemma4:e2b`). Keep prompt tables compact; the prompt must require per-ticker watchlist coverage and `[SHORT-TERM]`/`[LONG-TERM]` tags.
+- Prefer plain Python floats out of indicators; use NaN for "not enough data".
+
+## Configuration
+All runtime settings come from environment variables (see `.env` / `.env.example`);
+`src/config.py` holds the defaults and is the single source of truth for option names.
+To run against Ollama on another machine, set `OLLAMA_HOST`.
+
+## Data files (user-maintained)
+`portfolio.json` and `watchlist.json` are edited by hand. **Do not rewrite them.**
+De-duplicate in code (`normalize_tickers`) instead.

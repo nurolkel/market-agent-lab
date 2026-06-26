@@ -1,0 +1,4 @@
+[
+  { "ticker": "VOO", "shares": 10, "average_cost": 400.00 },
+  { "ticker": "AAPL", "shares": 5, "average_cost": 150.00 }
+]
