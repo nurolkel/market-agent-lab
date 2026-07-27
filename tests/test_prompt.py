@@ -64,3 +64,24 @@ def test_prompt_shows_trend_and_recent_cross():
     prompt = PromptBuilder().build(context)
     assert "Trend" in prompt
     assert "death 4d" in prompt
+
+
+def test_prompt_renders_news_section():
+    context = _context()
+    context.news_by_ticker = {
+        "NVDA": [{"title": "NVDA beats earnings", "source": "Reuters"}],
+        "AAPL": [{"title": "AAPL demand strong"}],
+    }
+    prompt = PromptBuilder().build(context)
+    assert "## Market news" in prompt
+    assert "NVDA beats earnings" in prompt
+    assert "Reuters" in prompt
+    assert "AAPL demand strong" in prompt
+
+
+def test_prompt_news_section_empty_when_no_news():
+    context = _context()
+    context.news_by_ticker = {}
+    prompt = PromptBuilder().build(context)
+    assert "## Market news" in prompt
+    assert "No recent headlines" in prompt

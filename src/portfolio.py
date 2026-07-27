@@ -23,6 +23,8 @@ class PortfolioPosition:
     cost_basis: float = float("nan")
     unrealized_pl: float = float("nan")
     unrealized_pl_pct: float = float("nan")
+    daily_pl: float = float("nan")
+    daily_pl_pct: float = float("nan")
     weight_pct: float = float("nan")
     name: str | None = None
     sector: str | None = None
@@ -92,6 +94,10 @@ class PortfolioAnalyzer:
                 position.unrealized_pl = round(shares * (price - average_cost), 2)
                 if average_cost:
                     position.unrealized_pl_pct = round((price / average_cost - 1.0) * 100.0, 2)
+
+                if metrics is not None and not math.isnan(metrics.prev_close) and metrics.prev_close:
+                    position.daily_pl = round(shares * (price - metrics.prev_close), 2)
+                    position.daily_pl_pct = round((price / metrics.prev_close - 1.0) * 100.0, 2)
 
             if metrics is not None:
                 position.is_etf = metrics.is_etf

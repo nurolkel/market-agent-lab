@@ -5,6 +5,7 @@ description = "Continuously-running local-AI market research agent (Ollama + yfi
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
+    "feedparser>=6.0.12",
     "lxml>=6.1.1",
     "numpy>=2.4.6",
     "pandas>=3.0.3",

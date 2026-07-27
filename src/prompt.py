@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from typing import Any
 
 import pandas as pd
 
@@ -19,14 +20,16 @@ SYSTEM_PROMPT = (
     "You are a disciplined quantitative market analyst. You are given pre-computed "
     "technical metrics (returns, RSI, MACD, moving-average distances and slopes, the "
     "50/200-day trend regime and any recent golden/death cross, 12-1 momentum, "
-    "volatility and the 52-week range) plus fundamentals. Base every statement on "
-    "those numbers and cite the specific figures you use (e.g. 'RSI 38, +6% vs "
-    "200-day SMA, death cross 4d ago'). Treat a recent death cross (50-day crossing "
-    "below the 200-day) as a bearish risk and a golden cross as bullish confirmation, "
-    "and use the trend regime, SMA slopes and momentum to explain where each name "
-    "looks headed. Do not invent data you were not given; if a figure is 'n/a', say "
-    "so. Be decisive and concise. Always classify each recommendation by time "
-    "horizon. This is research for educational purposes only and is not financial advice."
+    "volatility and the 52-week range) plus fundamentals and recent news headlines. "
+    "Base every statement on those numbers and cite the specific figures you use "
+    "(e.g. 'RSI 38, +6% vs 200-day SMA, death cross 4d ago'). Use the news only as "
+    "context: do not let headlines override the technical evidence, but note when a "
+    "headline confirms or contradicts the trend. Treat a recent death cross (50-day "
+    "crossing below the 200-day) as a bearish risk and a golden cross as bullish "
+    "confirmation, and use the trend regime, SMA slopes and momentum to explain where "
+    "each name looks headed. Do not invent data you were not given; if a figure is "
+    "'n/a', say so. Be decisive and concise. Always classify each recommendation by "
+    "time horizon. This is research for educational purposes only and is not financial advice."
 )
 
 
@@ -82,6 +85,7 @@ class PromptContext:
     watchlist: list[TickerMetrics] = field(default_factory=list)
     opportunities: pd.DataFrame = field(default_factory=pd.DataFrame)
     top_etfs: pd.DataFrame = field(default_factory=pd.DataFrame)
+    news_by_ticker: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
 
 
 class PromptBuilder:
@@ -102,6 +106,8 @@ class PromptBuilder:
             "",
             self._etf_section(context.top_etfs),
             "",
+            self._news_section(context.news_by_ticker),
+            "",
             self._instructions(watchlist_count),
         ]
         return "\n".join(sections)
@@ -109,16 +115,19 @@ class PromptBuilder:
     # --- data sections -------------------------------------------------------
     def _portfolio_section(self, report: PortfolioReport) -> str:
         headers = [
-            "Ticker", "Shares", "AvgCost", "Price", "P/L%", "Wt%",
-            "1M", "12M", "RSI", "%vs200", "Mom", "FwdP/E", "Trend", "ETF",
+            "Ticker", "Shares", "AvgCost", "Price",
+            "DailyP/L$", "DailyP/L%", "TotalP/L$", "TotalP/L%",
+            "Wt%", "1M", "12M", "RSI", "%vs200", "Mom", "Trend", "ETF",
         ]
         rows = []
         for p in report.positions:
             rows.append([
                 p.ticker, _f(p.shares, 0), _f(p.average_cost, 2), _f(p.price, 2),
-                _pct(p.unrealized_pl_pct), _f(p.weight_pct, 1),
+                _signed(p.daily_pl, 2), _pct(p.daily_pl_pct),
+                _signed(p.unrealized_pl, 2), _pct(p.unrealized_pl_pct),
+                _f(p.weight_pct, 1),
                 _pct(p.return_1m), _pct(p.return_12m), _f(p.rsi14, 0),
-                _pct(p.pct_vs_sma200), _f(p.momentum_score, 1), _opt(p.forward_pe, 1),
+                _pct(p.pct_vs_sma200), _f(p.momentum_score, 1),
                 _trend(p.trend_regime, p.recent_cross, p.cross_age), _flag(p.is_etf),
             ])
         totals = (
@@ -177,6 +186,23 @@ class PromptBuilder:
                 _f(r.get("etf_score"), 1),
             ])
         return "## Top ETFs in the market (ranked)\n" + _table(headers, rows)
+
+    def _news_section(self, news_by_ticker: dict[str, list[dict[str, Any]]]) -> str:
+        if not news_by_ticker:
+            return "## Market news\nNo recent headlines were provided."
+        lines = ["## Market news"]
+        for ticker, articles in news_by_ticker.items():
+            if not articles:
+                continue
+            lines.append(f"\n**{ticker}**")
+            for article in articles:
+                title = article.get("title", "")
+                source = article.get("source", "")
+                if source:
+                    lines.append(f"- {title} ({source})")
+                else:
+                    lines.append(f"- {title}")
+        return "\n".join(lines)
 
     # --- instructions --------------------------------------------------------
     def _instructions(self, watchlist_count: int) -> str:

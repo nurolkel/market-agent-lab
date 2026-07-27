@@ -55,3 +55,14 @@ def test_etf_flagging(tmp_path):
     universe = builder.build(["NVDA"], [])
     assert universe.is_etf("SPY") is True
     assert universe.is_etf("NVDA") is False
+
+
+def test_build_custom_limits_to_tickers_and_flags_etfs(tmp_path):
+    cfg = _cfg(tmp_path)
+    builder = UniverseBuilder(cfg, sp500_loader=lambda: [])
+
+    universe = builder.build_custom(["aapl", "SPY", "TSLA", "spy"])
+    assert universe.tickers == ["AAPL", "SPY", "TSLA"]
+    assert universe.is_etf("SPY") is True
+    assert universe.is_etf("AAPL") is False
+    assert universe.is_etf("TSLA") is False

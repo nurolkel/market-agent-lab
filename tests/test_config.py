@@ -34,3 +34,19 @@ def test_from_env_invalid_numbers_fall_back(monkeypatch):
     cfg = AppConfig.from_env(load_dotenv_file=False)
     assert cfg.ollama_num_ctx == 12288
     assert cfg.scan_interval_hours == 4.0
+
+
+def test_rss_defaults():
+    cfg = AppConfig()
+    assert cfg.rss_articles_limit == 5
+    assert "seeking alpha" in cfg.rss_blacklist
+    assert "the motley fool" in cfg.rss_blacklist
+
+
+def test_from_env_parses_rss_config(monkeypatch):
+    monkeypatch.setenv("RSS_ARTICLES_LIMIT", "3")
+    monkeypatch.setenv("RSS_BLACKLIST", "foo, bar, baz")
+
+    cfg = AppConfig.from_env(load_dotenv_file=False)
+    assert cfg.rss_articles_limit == 3
+    assert cfg.rss_blacklist == ["foo", "bar", "baz"]

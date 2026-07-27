@@ -155,3 +155,9 @@ class UniverseBuilder:
 
         etf_tickers = set(normalize_tickers(etf_universe()))
         return Universe(tickers=normalize_tickers(tickers), etf_tickers=etf_tickers)
+
+    def build_custom(self, tickers: list[str]) -> Universe:
+        """Return a universe limited to the requested tickers, with ETF flags set."""
+        normalized = normalize_tickers(tickers)
+        known_etfs = set(normalize_tickers(etf_universe()))
+        return Universe(tickers=normalized, etf_tickers=known_etfs & set(normalized))

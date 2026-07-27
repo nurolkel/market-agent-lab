@@ -11,13 +11,16 @@ from pathlib import Path
 from typing import Callable
 
 from src.config import AppConfig
-from src.interfaces import LLMClient, MarketDataProvider, ReportSink
+from src.interfaces import LLMClient, MarketDataProvider, ReportSink, RSSProvider
 from src.io_utils import load_json, normalize_tickers
 from src.metrics import TickerMetrics, compute_metrics, metrics_to_frame
 from src.portfolio import PortfolioAnalyzer
 from src.prompt import PromptBuilder, PromptContext
+from src.report_numbers import format_metrics_block
 from src.screening import ETFRanker, OpportunityScreener
+from src.storage import MetricsStore
 from src.universe import UniverseBuilder
+from rich.progress import Progress
 
 
 @dataclass
@@ -46,6 +49,9 @@ class ResearchAgent:
         prompt_builder: PromptBuilder,
         *,
         clock: Callable[[], datetime] = datetime.now,
+        store: MetricsStore | None = None,
+        rss_provider: RSSProvider | None = None,
+        progress: Progress | None = None,
     ) -> None:
         self._config = config
         self._provider = provider
@@ -57,20 +63,52 @@ class ResearchAgent:
         self._portfolio_analyzer = portfolio_analyzer
         self._prompt_builder = prompt_builder
         self._clock = clock
+        self._store = store
+        self._rss_provider = rss_provider
+        self._progress = progress
 
-    def run_cycle(self) -> CycleResult:
+    def run_cycle(self, tickers: list[str] | None = None, mode: str = "full") -> CycleResult:
         holdings = load_json(self._config.portfolio_path)
         watchlist = normalize_tickers(load_json(self._config.watchlist_path))
         portfolio_tickers = normalize_tickers([holding.get("ticker", "") for holding in holdings])
 
-        universe = self._universe_builder.build(portfolio_tickers, watchlist)
+        if tickers is not None:
+            custom_tickers = normalize_tickers(tickers)
+            custom_set = set(custom_tickers)
+            universe = self._universe_builder.build_custom(custom_tickers)
+            holdings = [
+                h
+                for h in holdings
+                if str(h.get("ticker", "")).strip().upper() in custom_set
+            ]
+            portfolio_tickers = normalize_tickers([h.get("ticker", "") for h in holdings])
+            watchlist = custom_tickers
+        else:
+            universe = self._universe_builder.build(portfolio_tickers, watchlist)
         history = self._provider.download_history(universe.tickers)
+
+        analysis_task: int | None = None
+        if self._progress is not None:
+            analysis_task = self._progress.add_task(
+                "Analyzing tickers", total=len(history)
+            )
 
         metrics_by_ticker: dict[str, TickerMetrics] = {}
         for ticker, frame in history.items():
-            metrics_by_ticker[ticker] = compute_metrics(
+            metrics = compute_metrics(
                 ticker, frame["Close"], is_etf=universe.is_etf(ticker)
             )
+            metrics_by_ticker[ticker] = metrics
+            if self._progress is not None and analysis_task is not None:
+                self._progress.print(
+                    f"{ticker}: price={metrics.price:.2f}, "
+                    f"RSI={metrics.rsi14:.1f}, SMA50={metrics.sma50:.2f}, "
+                    f"SMA200={metrics.sma200:.2f}, MACD={metrics.macd_hist:.3f}"
+                )
+                self._progress.advance(analysis_task, 1)
+
+        if self._progress is not None and analysis_task is not None:
+            self._progress.remove_task(analysis_task)
 
         metrics_frame = metrics_to_frame(list(metrics_by_ticker.values()))
         opportunities = self._screener.screen(metrics_frame)
@@ -87,16 +125,32 @@ class ResearchAgent:
             for ticker in watchlist
         ]
 
+        news_by_ticker = self._fetch_news(
+            watchlist_metrics, opportunities, top_etfs, portfolio_report
+        )
+
         context = PromptContext(
             as_of=self._clock().strftime("%Y-%m-%d"),
             portfolio=portfolio_report,
             watchlist=watchlist_metrics,
             opportunities=opportunities,
             top_etfs=top_etfs,
+            news_by_ticker=news_by_ticker,
         )
         user_prompt = self._prompt_builder.build(context)
         report_text = self._llm.generate(self._prompt_builder.system_prompt, user_prompt)
-        report_path = self._sink.write(report_text)
+
+        numbers_section = format_metrics_block(metrics_by_ticker)
+        full_report = f"{numbers_section}\n\n{report_text}"
+        report_path = self._sink.write(full_report)
+
+        if self._store is not None:
+            self._store.save_run(
+                as_of=context.as_of,
+                mode=mode,
+                report_path=str(report_path),
+                metrics_by_ticker=metrics_by_ticker,
+            )
 
         return CycleResult(
             report_path=report_path,
@@ -114,3 +168,34 @@ class ResearchAgent:
         for ticker in bounded:
             result[ticker] = self._provider.get_fundamentals(ticker)
         return result
+
+    def _fetch_news(
+        self,
+        watchlist: list[TickerMetrics],
+        opportunities: pd.DataFrame,
+        top_etfs: pd.DataFrame,
+        portfolio_report: PortfolioReport,
+    ) -> dict[str, list[dict]]:
+        """Fetch news for a bounded set of relevant tickers."""
+        if self._rss_provider is None:
+            return {}
+
+        selected: list[str] = []
+        seen: set[str] = set()
+
+        def add(ticker: str) -> None:
+            t = ticker.upper()
+            if t and t not in seen:
+                seen.add(t)
+                selected.append(t)
+
+        for position in portfolio_report.positions:
+            add(position.ticker)
+        for metric in watchlist:
+            add(metric.ticker)
+        for _, row in opportunities.head(5).iterrows():
+            add(str(row.get("ticker", "")))
+        for _, row in top_etfs.head(5).iterrows():
+            add(str(row.get("ticker", "")))
+
+        return self._rss_provider.collect(selected)

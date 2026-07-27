@@ -56,3 +56,25 @@ class NewsProvider(Protocol):
         Missing/failed tickers are simply omitted from the result.
         """
         ...
+
+@runtime_checkable
+class RSSProvider(Protocol):
+    """Source of RSS feeds."""
+    def rss_url(self, ticker: str) -> str:
+        """Return the RSS feed URL for a given ticker."""
+        ...
+
+    def fetch_rss(self, tickers: list[str]) -> dict[str, list[dict[str, Any]]]:
+        """Return ``{ticker: [article_dicts]}`` for the given tickers.
+
+        Each article dict should contain at least ``title`` and ``url`` keys.
+        Missing/failed tickers are simply omitted from the result.
+        """
+        ...
+    def filter_blacklist(self, articles: list[dict[str, Any]], blacklist: list[str]) -> list[dict[str, Any]]:
+        """Filter out articles whose titles contain any blacklisted words."""
+        ...
+
+    def collect(self, tickers: list[str]) -> dict[str, list[dict[str, Any]]]:
+        """Fetch, clean, and filter RSS articles for the given tickers."""
+        ...

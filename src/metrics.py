@@ -23,6 +23,7 @@ class TickerMetrics:
 
     ticker: str
     price: float = float("nan")
+    prev_close: float = float("nan")
     return_1m: float = float("nan")
     return_3m: float = float("nan")
     return_6m: float = float("nan")
@@ -87,6 +88,8 @@ def compute_metrics(ticker: str, close: pd.Series, *, is_etf: bool = False) -> T
         return metrics
 
     metrics.price = _round(closes.iloc[-1])
+    if len(closes) >= 2:
+        metrics.prev_close = _round(closes.iloc[-2])
     metrics.return_1m = _round(indicators.pct_return(closes, 21))
     metrics.return_3m = _round(indicators.pct_return(closes, 63))
     metrics.return_6m = _round(indicators.pct_return(closes, 126))

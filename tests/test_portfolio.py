@@ -40,3 +40,28 @@ def test_enrich_handles_missing_price():
     assert math.isnan(position.market_value)
     assert math.isnan(position.weight_pct)
     assert report.total_cost == pytest.approx(250.0)
+
+
+def test_enrich_computes_daily_pl():
+    holdings = [{"ticker": "AAA", "shares": 10, "average_cost": 100.0}]
+    metrics = {
+        "AAA": TickerMetrics(ticker="AAA", price=110.0, prev_close=105.0, rsi14=55)
+    }
+
+    report = PortfolioAnalyzer().enrich(holdings, metrics)
+    position = report.positions[0]
+
+    assert position.daily_pl == pytest.approx(50.0)  # 10 * (110 - 105)
+    assert position.daily_pl_pct == pytest.approx(4.76)  # rounded to 2 decimals
+    assert position.unrealized_pl == pytest.approx(100.0)  # 10 * (110 - 100)
+
+
+def test_enrich_daily_pl_is_nan_when_no_prev_close():
+    holdings = [{"ticker": "AAA", "shares": 10, "average_cost": 100.0}]
+    metrics = {"AAA": TickerMetrics(ticker="AAA", price=110.0, rsi14=55)}
+
+    report = PortfolioAnalyzer().enrich(holdings, metrics)
+    position = report.positions[0]
+
+    assert math.isnan(position.daily_pl)
+    assert math.isnan(position.daily_pl_pct)

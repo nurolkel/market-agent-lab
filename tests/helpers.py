@@ -60,3 +60,15 @@ class FakeLLMClient:
         self.last_system_prompt = system_prompt
         self.last_user_prompt = user_prompt
         return self.response
+
+
+class FakeRSSProvider:
+    """In-memory RSS provider that returns canned headlines for requested tickers."""
+
+    def __init__(self, articles: dict[str, list[dict[str, Any]]] | None = None) -> None:
+        self.articles = articles or {}
+        self.last_tickers: list[str] | None = None
+
+    def collect(self, tickers: list[str]) -> dict[str, list[dict[str, Any]]]:
+        self.last_tickers = list(tickers)
+        return {ticker: self.articles.get(ticker, []) for ticker in tickers}

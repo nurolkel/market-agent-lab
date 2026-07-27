@@ -9,6 +9,7 @@ from typing import Any
 
 import pandas as pd
 import yfinance as yf
+from rich.progress import Progress
 
 # Fundamental fields we care about, mapped to friendly names.
 _FUNDAMENTAL_FIELDS = {
@@ -40,10 +41,12 @@ class YFinanceProvider:
         period: str = "1y",
         interval: str = "1d",
         chunk_size: int = 75,
+        progress: Progress | None = None,
     ) -> None:
         self.period = period
         self.interval = interval
         self.chunk_size = chunk_size
+        self._progress = progress
 
     def download_history(self, tickers: list[str]) -> dict[str, pd.DataFrame]:
         """Batch-download history for ``tickers`` in chunks.
@@ -52,6 +55,11 @@ class YFinanceProvider:
         usable data; failures are skipped rather than raising.
         """
         result: dict[str, pd.DataFrame] = {}
+        task_id: int | None = None
+        if self._progress is not None and tickers:
+            task_id = self._progress.add_task(
+                "Downloading price history", total=len(tickers)
+            )
         for chunk in _chunked(tickers, self.chunk_size):
             try:
                 frame = yf.download(
@@ -66,7 +74,10 @@ class YFinanceProvider:
             except Exception as error:  # network / parsing issues
                 print(f"[market_data] chunk download failed ({len(chunk)} tickers): {error}")
                 continue
-            result.update(self._extract(frame, chunk))
+            extracted = self._extract(frame, chunk)
+            result.update(extracted)
+            if task_id is not None and self._progress is not None and extracted:
+                self._progress.advance(task_id, len(extracted))
         return result
 
     @staticmethod

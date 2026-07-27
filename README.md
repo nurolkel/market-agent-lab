@@ -1,8 +1,10 @@
 # market-agent-lab
 
 A local, always-on market-research agent. It pulls price history (yfinance),
-computes technical metrics, screens the Dow 30 + S&P 500 and top ETFs, then asks
-a local **Ollama** model to write a report to `reports/latest.md`.
+computes technical metrics, screens the Dow 30 + S&P 500 and top ETFs, fetches
+recent news via RSS, and asks a local **Ollama** model to write a report to
+`reports/latest.md`. Every run also stores its metrics in a local SQLite
+database so you can look back at historical data.
 
 > Educational research only — **not financial advice**.
 
@@ -17,30 +19,60 @@ a local **Ollama** model to write a report to `reports/latest.md`.
    cp portfolio.json.example portfolio.json
    cp watchlist.json.example watchlist.json
    ```
-4. **Make sure Ollama is running** (`ollama serve` if it isn't already).
-5. **Do one test run**, then open `reports/latest.md`:
-   ```sh
-   RUN_ONCE=true uv run python main.py
-   ```
-6. **Run it continuously** when you're happy (Ctrl+C to stop):
+4. **Run the interactive menu** and pick a mode:
    ```sh
    uv run python main.py
    ```
+   - `1` — run once now
+   - `2` — run continuously (choose 15m, 30m, 1h, or 4h)
+   - `3` — custom ticker scan (e.g. `AAPL, TSLA`)
+   - `4` — exit
+   - `5` — review portfolio (daily + total P/L)
+5. **Or skip the menu** for a one-shot run:
+   ```sh
+   RUN_ONCE=true uv run python main.py
+   ```
+   Ollama will start automatically in the background if it is not already
+   running.
+6. **Open the report** at `reports/latest.md`.
+
+## What the app does
+- **Interactive menu** — choose run mode and interval at startup.
+- **Custom ticker scans** — analyze just one or a few tickers (comma-separated)
+  to save time and cost.
+- **Auto-start Ollama** — checks `/api/tags` and runs `ollama serve` if needed.
+- **Progress bars** — shows a live bar while downloading price history.
+- **SQLite storage** — every run is stored in `data/market_agent.db` with
+  per-ticker metrics and the report path.
+- **RSS news** — recent headlines for portfolio + watchlist + top opportunities
+  are fed into the prompt as context.
+- **Raw numbers in report** — every report starts with a `Raw technical metrics`
+  section, followed by the LLM-written analysis.
 
 ## Configure
 All settings are environment variables in `.env` (full list + defaults in
 `.env.example`). The ones you'll most likely touch:
 - `OLLAMA_MODEL` — `gemma4:e2b` (lighter) or `gemma4:e4b` (stronger reasoning).
 - `OLLAMA_HOST` — target another machine, e.g. `http://192.168.1.50:11434`.
-- `SCAN_INTERVAL_HOURS` — hours between cycles in continuous mode (default `4`).
-- `RUN_ONCE` — `true` to run a single cycle and exit.
+- `SCAN_INTERVAL_HOURS` — default hours between cycles in continuous mode.
+- `RUN_ONCE` — `true` to run a single cycle and exit (skips the menu).
 - `SCAN_SP500` — set `false` for much faster cycles (skips the full S&P 500).
+- `RSS_ARTICLES_LIMIT` — headlines per ticker (default `5`).
+- `RSS_BLACKLIST` — comma-separated phrases to drop from news (e.g.
+  `seeking alpha, the motley fool`).
 
 ## Your data files
 `portfolio.json` and `watchlist.json` are edited by hand and are git-ignored
 (they hold personal data). Start from the `*.example` templates:
 - `portfolio.json` — list of `{ "ticker", "shares", "average_cost" }`.
 - `watchlist.json` — list of ticker strings.
+
+## Data storage
+Every run writes to `data/market_agent.db`:
+- `runs` table — timestamp, mode, and report path.
+- `metrics` table — one JSON row per ticker per run.
+
+You can query it directly with any SQLite tool, or extend `src/storage.py`.
 
 ## Get reports from a remote machine
 Reports land in `reports/` (`latest.md` is always newest):

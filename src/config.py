@@ -6,7 +6,7 @@ only set environment variables (or a ``.env`` file), never edit code.
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from dotenv import load_dotenv
 
@@ -45,6 +45,16 @@ def _get_bool(name: str, default: bool) -> bool:
     return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _get_list(name: str, default: list[str]) -> list[str]:
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    return [item.strip() for item in raw.split(",") if item.strip()]
+
+
+_DEFAULT_RSS_BLACKLIST = ["seeking alpha", "the motley fool"]
+
+
 @dataclass(frozen=True)
 class AppConfig:
     """Immutable, fully-defaulted configuration object."""
@@ -74,6 +84,10 @@ class AppConfig:
     max_etfs: int = 15
     max_fundamentals: int = 60
 
+    # RSS / news
+    rss_articles_limit: int = 5
+    rss_blacklist: list[str] = field(default_factory=lambda: list(_DEFAULT_RSS_BLACKLIST))
+
     @classmethod
     def from_env(cls, *, load_dotenv_file: bool = True) -> "AppConfig":
         """Build a config from environment variables, falling back to defaults."""
@@ -97,4 +111,6 @@ class AppConfig:
             max_opportunities=_get_int("MAX_OPPORTUNITIES", cls.max_opportunities),
             max_etfs=_get_int("MAX_ETFS", cls.max_etfs),
             max_fundamentals=_get_int("MAX_FUNDAMENTALS", cls.max_fundamentals),
+            rss_articles_limit=_get_int("RSS_ARTICLES_LIMIT", cls.rss_articles_limit),
+            rss_blacklist=_get_list("RSS_BLACKLIST", _DEFAULT_RSS_BLACKLIST),
         )

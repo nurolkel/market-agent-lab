@@ -33,6 +33,19 @@ def test_compute_metrics_short_series_is_safe():
     assert metrics.golden_cross is False
 
 
+def test_compute_metrics_sets_prev_close():
+    closes = make_close(n=260, start=100.0, step=0.5)
+    metrics = compute_metrics("UP", closes)
+    assert metrics.price == closes.iloc[-1]
+    assert metrics.prev_close == closes.iloc[-2]
+
+
+def test_compute_metrics_prev_close_nan_for_single_bar():
+    metrics = compute_metrics("UP", make_close(n=1))
+    assert metrics.price > 0
+    assert math.isnan(metrics.prev_close)
+
+
 def test_compute_metrics_trend_and_momentum_fields():
     metrics = compute_metrics("UP", make_close(n=300, start=100.0, step=0.5))
 
