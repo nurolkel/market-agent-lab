@@ -93,6 +93,38 @@ class PromptBuilder:
 
     system_prompt: str = SYSTEM_PROMPT
 
+    def build_portfolio(self, context: PromptContext) -> str:
+        """Keep the entire request focused on holdings rather than market screens."""
+        return "\n\n".join([
+            f"# Portfolio research request — {context.as_of}",
+            self._portfolio_section(context.portfolio),
+            self._news_section(context.news_by_ticker),
+            self._portfolio_instructions(len(context.portfolio.positions)),
+            "Finish with a prioritized monitoring plan for the existing holdings. "
+            "Do not add watchlist, opportunity-screen, or new ETF-pick sections. "
+            "End with: *Educational research only, not financial advice.*",
+        ])
+
+    def _portfolio_instructions(self, holding_count: int) -> str:
+        return (
+            f"## Portfolio Review — cover EVERY holding ({holding_count} positions)\n"
+            f"Write EXACTLY {holding_count} per-position bullet lines, using each "
+            "row's ticker. Do not merely repeat the holdings or P/L table. For each: "
+            "give a HOLD / ADD / TRIM research stance, a [SHORT-TERM] and a "
+            "[LONG-TERM] outlook, and explain how P/L%, portfolio weight, and "
+            "RSI / %vs200 / momentum / trend support or conflict with that stance. "
+            "Cite the supplied figures, flag death crosses, and give a specific "
+            "observable condition that would change the outlook; do not invent "
+            "price targets.\n"
+            "Then write **Portfolio Risks**: assess concentration using Wt%, "
+            "identify the largest exposures and weak trends, and distinguish "
+            "a profitable holding from a technically strong one. State when data "
+            "is missing (n/a); do not infer ETF overlap, sector diversification, "
+            "correlations, or suitability from tickers alone. If any holding lacks "
+            "a price, flag totals and weights as incomplete rather than treating "
+            "the missing value as a loss."
+        )
+
     def build(self, context: PromptContext) -> str:
         watchlist_count = len(context.watchlist)
         sections = [
@@ -107,6 +139,8 @@ class PromptBuilder:
             self._etf_section(context.top_etfs),
             "",
             self._news_section(context.news_by_ticker),
+            "",
+            self._portfolio_instructions(len(context.portfolio.positions)),
             "",
             self._instructions(watchlist_count),
         ]

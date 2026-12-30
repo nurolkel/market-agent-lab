@@ -85,3 +85,16 @@ def test_prompt_news_section_empty_when_no_news():
     prompt = PromptBuilder().build(context)
     assert "## Market news" in prompt
     assert "No recent headlines" in prompt
+
+
+def test_portfolio_prompt_requires_analysis_without_unrelated_sections():
+    prompt = PromptBuilder().build_portfolio(_context())
+    assert "NVDA" in prompt
+    assert "AAA" not in prompt
+    assert "SPY" not in prompt
+    assert "EXACTLY 1 per-position" in prompt
+    assert "Do not merely repeat" in prompt
+    assert "Portfolio Risks" in prompt
+    assert "[SHORT-TERM]" in prompt and "[LONG-TERM]" in prompt
+    assert "not financial advice" in prompt
+    assert "Watchlist technicals" not in prompt

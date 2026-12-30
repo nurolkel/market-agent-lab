@@ -27,7 +27,12 @@ database so you can look back at historical data.
    - `2` — run continuously (choose 15m, 30m, 1h, or 4h)
    - `3` — custom ticker scan (e.g. `AAPL, TSLA`)
    - `4` — exit
-   - `5` — review portfolio (daily + total P/L)
+   - `5` — AI portfolio analysis (per-holding outlooks, P/L, trends, and concentration risks)
+   After choosing a mode, select an Ollama model for the session (Enter keeps
+   the `.env` default). Presets include `gemma4:e2b`, `gemma4:e4b`, and
+   `FableForge-AI/nexus-finance:latest`; models must already be installed.
+   Portfolio mode scans only your holdings, displays the generated report, and
+   saves it to `reports/latest.md` with metrics recorded in SQLite.
 5. **Or skip the menu** for a one-shot run:
    ```sh
    RUN_ONCE=true uv run python main.py
@@ -52,7 +57,11 @@ database so you can look back at historical data.
 ## Configure
 All settings are environment variables in `.env` (full list + defaults in
 `.env.example`). The ones you'll most likely touch:
-- `OLLAMA_MODEL` — `gemma4:e2b` (lighter) or `gemma4:e4b` (stronger reasoning).
+- `OLLAMA_MODEL` — defaults to `gemma4:e2b`; also supports `gemma4:e4b`,
+  `FableForge-AI/nexus-finance:latest`, or any exact installed Ollama tag.
+  Set `OLLAMA_MODEL=FableForge-AI/nexus-finance:latest` in `.env` to use your
+  finance model by default, including non-interactive `RUN_ONCE=true` runs.
+- `OLLAMA_NUM_PREDICT` — maximum generated tokens per response (default `4096`).
 - `OLLAMA_HOST` — target another machine, e.g. `http://192.168.1.50:11434`.
 - `SCAN_INTERVAL_HOURS` — default hours between cycles in continuous mode.
 - `RUN_ONCE` — `true` to run a single cycle and exit (skips the menu).

@@ -5,6 +5,7 @@ import math
 
 from src.indicators import to_float
 from src.metrics import TickerMetrics
+from src.portfolio import PortfolioReport
 
 
 def _fmt(value, decimals: int = 2) -> str:
@@ -23,6 +24,40 @@ def _trend_line(metrics: TickerMetrics) -> str:
         suffix = f" {age}d ago" if age is not None else ""
         return f"{metrics.recent_cross}{suffix}"
     return metrics.trend_regime
+
+
+def format_portfolio_block(report: PortfolioReport) -> str:
+    """Preserve computed P/L independently of what the model chooses to write."""
+    lines = [
+        "# Portfolio numbers",
+        "",
+        "| Ticker | Shares | Avg cost | Price | Daily P/L | Daily % | Total P/L | Total % | Wt% |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for position in report.positions:
+        cells = [
+            position.ticker,
+            _fmt(position.shares, 4),
+            _fmt(position.average_cost),
+            _fmt(position.price),
+            _fmt(position.daily_pl),
+            _pct(position.daily_pl_pct),
+            _fmt(position.unrealized_pl),
+            _pct(position.unrealized_pl_pct),
+            _fmt(position.weight_pct),
+        ]
+        lines.append("| " + " | ".join(cells) + " |")
+
+    if any(math.isnan(position.price) for position in report.positions):
+        lines.extend(["", "Some prices are unavailable; totals and weights are incomplete."])
+    else:
+        lines.extend([
+            "",
+            f"Total value: {_fmt(report.total_value)}; cost: {_fmt(report.total_cost)}; "
+            f"Total P/L: {_fmt(report.total_unrealized_pl)} "
+            f"({_pct(report.total_unrealized_pl_pct)}).",
+        ])
+    return "\n".join(lines)
 
 
 def format_metrics_block(metrics_by_ticker: dict[str, TickerMetrics]) -> str:

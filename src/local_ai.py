@@ -29,6 +29,7 @@ class OllamaClient:
                 "stream": False,
                 "options": {
                     "num_ctx": self._config.ollama_num_ctx,
+                    "num_predict": self._config.ollama_num_predict,
                     "temperature": self._config.ollama_temperature,
                 },
             },

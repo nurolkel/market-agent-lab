@@ -53,6 +53,11 @@ def _get_list(name: str, default: list[str]) -> list[str]:
 
 
 _DEFAULT_RSS_BLACKLIST = ["seeking alpha", "the motley fool"]
+OLLAMA_MODEL_PRESETS = (
+    "gemma4:e2b",
+    "gemma4:e4b",
+    "FableForge-AI/nexus-finance:latest",
+)
 
 
 @dataclass(frozen=True)
@@ -63,6 +68,7 @@ class AppConfig:
     ollama_host: str = "http://localhost:11434"
     ollama_model: str = "gemma4:e2b"
     ollama_num_ctx: int = 12288
+    ollama_num_predict: int = 4096
     ollama_timeout: int = 600
     ollama_temperature: float = 0.4
 
@@ -97,6 +103,7 @@ class AppConfig:
             ollama_host=_get_str("OLLAMA_HOST", cls.ollama_host),
             ollama_model=_get_str("OLLAMA_MODEL", cls.ollama_model),
             ollama_num_ctx=_get_int("OLLAMA_NUM_CTX", cls.ollama_num_ctx),
+            ollama_num_predict=_get_int("OLLAMA_NUM_PREDICT", cls.ollama_num_predict),
             ollama_timeout=_get_int("OLLAMA_TIMEOUT", cls.ollama_timeout),
             ollama_temperature=_get_float("OLLAMA_TEMPERATURE", cls.ollama_temperature),
             scan_interval_hours=_get_float("SCAN_INTERVAL_HOURS", cls.scan_interval_hours),

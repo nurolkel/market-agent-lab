@@ -16,7 +16,7 @@ from src.io_utils import load_json, normalize_tickers
 from src.metrics import TickerMetrics, compute_metrics, metrics_to_frame
 from src.portfolio import PortfolioAnalyzer
 from src.prompt import PromptBuilder, PromptContext
-from src.report_numbers import format_metrics_block
+from src.report_numbers import format_metrics_block, format_portfolio_block
 from src.screening import ETFRanker, OpportunityScreener
 from src.storage import MetricsStore
 from src.universe import UniverseBuilder
@@ -69,10 +69,17 @@ class ResearchAgent:
 
     def run_cycle(self, tickers: list[str] | None = None, mode: str = "full") -> CycleResult:
         holdings = load_json(self._config.portfolio_path)
-        watchlist = normalize_tickers(load_json(self._config.watchlist_path))
+        watchlist = (
+            [] if mode == "portfolio"
+            else normalize_tickers(load_json(self._config.watchlist_path))
+        )
         portfolio_tickers = normalize_tickers([holding.get("ticker", "") for holding in holdings])
 
-        if tickers is not None:
+        if mode == "portfolio":
+            if not portfolio_tickers:
+                raise ValueError("No holdings found in the configured portfolio file")
+            universe = self._universe_builder.build_custom(portfolio_tickers)
+        elif tickers is not None:
             custom_tickers = normalize_tickers(tickers)
             custom_set = set(custom_tickers)
             universe = self._universe_builder.build_custom(custom_tickers)
@@ -86,6 +93,8 @@ class ResearchAgent:
         else:
             universe = self._universe_builder.build(portfolio_tickers, watchlist)
         history = self._provider.download_history(universe.tickers)
+        if mode == "portfolio" and not history:
+            raise ValueError("No price data returned for holdings")
 
         analysis_task: int | None = None
         if self._progress is not None:
@@ -111,8 +120,14 @@ class ResearchAgent:
             self._progress.remove_task(analysis_task)
 
         metrics_frame = metrics_to_frame(list(metrics_by_ticker.values()))
-        opportunities = self._screener.screen(metrics_frame)
-        top_etfs = self._etf_ranker.rank(metrics_frame, universe.etf_tickers)
+        opportunities = (
+            metrics_frame.iloc[:0] if mode == "portfolio"
+            else self._screener.screen(metrics_frame)
+        )
+        top_etfs = (
+            metrics_frame.iloc[:0] if mode == "portfolio"
+            else self._etf_ranker.rank(metrics_frame, universe.etf_tickers)
+        )
 
         fundamentals = self._fetch_fundamentals(portfolio_tickers)
         portfolio_report = self._portfolio_analyzer.enrich(
@@ -137,11 +152,19 @@ class ResearchAgent:
             top_etfs=top_etfs,
             news_by_ticker=news_by_ticker,
         )
-        user_prompt = self._prompt_builder.build(context)
+        user_prompt = (
+            self._prompt_builder.build_portfolio(context)
+            if mode == "portfolio" else self._prompt_builder.build(context)
+        )
+        print(f"[agent] Generating {mode} analysis with {self._config.ollama_model}...")
         report_text = self._llm.generate(self._prompt_builder.system_prompt, user_prompt)
 
         numbers_section = format_metrics_block(metrics_by_ticker)
-        full_report = f"{numbers_section}\n\n{report_text}"
+        portfolio_section = format_portfolio_block(portfolio_report)
+        full_report = (
+            f"{numbers_section}\n\n{portfolio_section}\n\n"
+            f"# AI analysis\n\nModel: {self._config.ollama_model}\n\n{report_text}"
+        )
         report_path = self._sink.write(full_report)
 
         if self._store is not None:
